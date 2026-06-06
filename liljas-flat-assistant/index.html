@@ -1,0 +1,149 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<title>Lilja's Flat — Guest Assistant</title>
+<link rel="preconnect" href="https://fonts.googleapis.com">
+<link href="https://fonts.googleapis.com/css2?family=Cormorant+Garamond:ital,wght@0,300;0,400;0,600;1,400&family=Jost:wght@300;400;500&display=swap" rel="stylesheet">
+<style>
+  *,*::before,*::after{box-sizing:border-box;margin:0;padding:0}
+  :root{--navy:#043249;--gold:#c09559;--gold-l:#d7ae75;--cream:#faf8f4;--warm:#f5f0e8;--text:#1c1c1c}
+  html,body{height:100%}
+  body{font-family:'Jost',sans-serif;background:var(--cream);color:var(--text);font-weight:300}
+  #app{display:flex;flex-direction:column;height:100%;max-width:560px;margin:0 auto;background:var(--cream);border-left:1px solid rgba(192,149,89,.2);border-right:1px solid rgba(192,149,89,.2)}
+  .head{background:var(--navy);padding:1.1rem 1.4rem;border-bottom:1px solid rgba(192,149,89,.25)}
+  .head .eyebrow{font-size:.6rem;letter-spacing:.28em;text-transform:uppercase;color:var(--gold);margin-bottom:.25rem}
+  .head .title{font-family:'Cormorant Garamond',serif;font-size:1.55rem;color:#fff;line-height:1.1}
+  .head .title em{font-style:italic;color:var(--gold-l)}
+  .scroll{flex:1;overflow-y:auto;padding:1.4rem}
+  .scroll::-webkit-scrollbar{width:6px}
+  .scroll::-webkit-scrollbar-thumb{background:rgba(192,149,89,.4);border-radius:3px}
+  .row{display:flex;margin-bottom:1rem;animation:up .35s ease both}
+  .row.user{justify-content:flex-end}
+  .bubble{max-width:82%;padding:.8rem 1rem;font-size:.92rem;line-height:1.6;font-weight:300}
+  .bubble.bot{background:#fff;border:1px solid rgba(192,149,89,.25);border-radius:14px 14px 14px 2px;color:var(--text)}
+  .bubble.user{background:var(--navy);color:#fff;border-radius:14px 14px 2px 14px}
+  .bubble a{color:var(--gold);font-weight:500}
+  .chips{display:flex;flex-wrap:wrap;gap:.5rem;margin-top:.5rem}
+  .chip{padding:.5rem .9rem;font-size:.78rem;font-family:'Jost',sans-serif;color:var(--navy);background:var(--warm);border:1px solid rgba(192,149,89,.35);border-radius:20px;cursor:pointer;transition:all .25s}
+  .chip:hover{background:var(--navy);color:#fff}
+  .typing{display:flex;gap:5px;padding:.9rem 1.1rem;background:#fff;border:1px solid rgba(192,149,89,.25);border-radius:14px 14px 14px 2px}
+  .typing span{width:6px;height:6px;border-radius:50%;background:var(--gold);animation:dot 1.2s infinite}
+  .typing span:nth-child(2){animation-delay:.2s}
+  .typing span:nth-child(3){animation-delay:.4s}
+  .composer{padding:1rem 1.2rem;border-top:1px solid rgba(192,149,89,.25);background:var(--warm);display:flex;gap:.6rem;align-items:flex-end}
+  textarea{flex:1;resize:none;padding:.7rem .9rem;font-size:.9rem;font-family:'Jost',sans-serif;font-weight:300;color:var(--text);background:#fff;border:1px solid rgba(192,149,89,.35);border-radius:10px;outline:none;max-height:120px}
+  .send{padding:.7rem 1.3rem;font-size:.72rem;letter-spacing:.15em;text-transform:uppercase;font-family:'Jost',sans-serif;color:#fff;background:var(--navy);border:none;border-radius:10px;cursor:pointer;transition:background .25s}
+  .send:hover{background:#032030}
+  .send:disabled{opacity:.5;cursor:default}
+  @keyframes up{from{opacity:0;transform:translateY(10px)}to{opacity:1;transform:translateY(0)}}
+  @keyframes dot{0%,60%,100%{opacity:.2;transform:translateY(0)}30%{opacity:1;transform:translateY(-3px)}}
+</style>
+</head>
+<body>
+<div id="app">
+  <div class="head">
+    <div class="eyebrow">San Nicola Arcella · Calabria</div>
+    <div class="title">Lilja's Flat — <em>Guest Guide</em></div>
+  </div>
+  <div class="scroll" id="scroll"></div>
+  <div class="composer">
+    <textarea id="input" rows="1" placeholder="Ask anything — in any language…"></textarea>
+    <button class="send" id="send">Send</button>
+  </div>
+</div>
+
+<script>
+const ENDPOINT = "/api/chat"; // resolves to the Netlify function
+const SUGGESTIONS = [
+  "What time is check-in?",
+  "Best beach near the flat?",
+  "Where should we eat tonight?",
+  "How do we get here from the airport?",
+  "Come funziona la raccolta differenziata?"
+];
+const scroll = document.getElementById("scroll");
+const input = document.getElementById("input");
+const sendBtn = document.getElementById("send");
+let messages = [];
+let loading = false;
+
+function esc(s){return s.replace(/&/g,"&amp;").replace(/</g,"&lt;").replace(/>/g,"&gt;");}
+function fmt(t){
+  // escape, then turn [label](url) into links and \n into <br>
+  let s = esc(t).replace(/\[([^\]]+)\]\(([^)]+)\)/g,
+    '<a href="$2" target="_blank" rel="noopener">$1 ↗</a>');
+  return s.replace(/\n/g,"<br>");
+}
+function bubble(role, text){
+  const row = document.createElement("div");
+  row.className = "row " + (role === "user" ? "user" : "");
+  const b = document.createElement("div");
+  b.className = "bubble " + (role === "user" ? "user" : "bot");
+  b.innerHTML = fmt(text);
+  row.appendChild(b);
+  scroll.appendChild(row);
+  scroll.scrollTop = scroll.scrollHeight;
+}
+function showChips(){
+  const wrap = document.createElement("div");
+  wrap.className = "chips";
+  wrap.id = "chips";
+  SUGGESTIONS.forEach(s=>{
+    const c = document.createElement("button");
+    c.className = "chip"; c.textContent = s;
+    c.onclick = ()=>{ wrap.remove(); send(s); };
+    wrap.appendChild(c);
+  });
+  scroll.appendChild(wrap);
+  scroll.scrollTop = scroll.scrollHeight;
+}
+function typing(on){
+  let el = document.getElementById("typing");
+  if(on && !el){
+    const row = document.createElement("div"); row.className="row"; row.id="typing";
+    row.innerHTML = '<div class="typing"><span></span><span></span><span></span></div>';
+    scroll.appendChild(row); scroll.scrollTop = scroll.scrollHeight;
+  } else if(!on && el){ el.remove(); }
+}
+
+async function send(text){
+  const content = (text || input.value).trim();
+  if(!content || loading) return;
+  loading = true; sendBtn.disabled = true;
+  bubble("user", content);
+  messages.push({ role:"user", content });
+  input.value = "";
+  typing(true);
+  try{
+    const res = await fetch(ENDPOINT, {
+      method:"POST",
+      headers:{ "Content-Type":"application/json" },
+      body: JSON.stringify({ messages })
+    });
+    const data = await res.json();
+    typing(false);
+    const reply = data.text || data.error ||
+      "Sorry — I had trouble with that. WhatsApp Bjarni at +354 692 6643.";
+    bubble("assistant", reply);
+    if(data.text) messages.push({ role:"assistant", content:data.text });
+  }catch(e){
+    typing(false);
+    bubble("assistant","I couldn't connect just now. For anything urgent, WhatsApp Bjarni at +354 692 6643.");
+  }finally{
+    loading = false; sendBtn.disabled = false; input.focus();
+  }
+}
+
+sendBtn.onclick = ()=> send();
+input.addEventListener("keydown", e=>{
+  if(e.key === "Enter" && !e.shiftKey){ e.preventDefault(); send(); }
+});
+
+// Opening greeting + suggestions
+bubble("assistant","Benvenuti — welcome to Lilja's Flat. I'm your local guide for San Nicola Arcella: the apartment, the beaches, where to eat, getting around, anything at all.\n\nWrite in any language — Italian, English, Icelandic… 🌅");
+showChips();
+</script>
+</body>
+</html>
