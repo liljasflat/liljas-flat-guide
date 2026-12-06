@@ -9,7 +9,10 @@ and links places to Google Maps.
 | File | What it is |
 |---|---|
 | `index.html` | The chat interface (the part guests see) |
-| `netlify/functions/chat.js` | The backend — holds your API key and the guide content |
+| `knowledge/facts.js` | The guest facts. This is the file to edit |
+| `knowledge/rules.js` | Hard limits the assistant must not break |
+| `netlify/functions/chat.js` | The backend — holds the API key and sends the prompt |
+| `scripts/check-banned-claims.js` | Fails if an outdated claim sneaks back in |
 | `netlify.toml` | Netlify configuration |
 | `wordpress-embed.html` | The floating-bubble snippet for liljasflat.com |
 | `SETUP.md` | This guide |
@@ -65,8 +68,8 @@ or a button on your /go/ link-in-bio page.
 
 ## Step 5 — Add the bubble to liljasflat.com
 
-1. Open `wordpress-embed.html`. Change the one line:
-   `var BOT_URL = "https://YOUR-SITE.netlify.app";` → your real Netlify URL.
+1. Open `wordpress-embed.html`. `BOT_URL` is already set to
+   `https://liljas-flat-guide.netlify.app`. Change it only if the site address changes.
 2. Add it to the site one of two ways:
    - **One page** (e.g. homepage or the guide): edit the page → add a **Custom HTML**
      block at the bottom → paste the snippet.
@@ -82,10 +85,24 @@ The bubble appears bottom-right; clicking it opens the assistant.
 
 ## Keeping it current
 
-All the guide content lives in **one place**: the `KNOWLEDGE` text at the top of
-`netlify/functions/chat.js`. To update hours, prices, a new restaurant, the Wi-Fi name,
-the keybox flow — edit that text, then redeploy (drag the folder to the same site again,
-or push to GitHub if you connect a repo later).
+Guest facts live in **`knowledge/facts.js`**. The limits the assistant must not break
+live in **`knowledge/rules.js`** and override the facts. The function only joins the two
+and sends them.
+
+Edit `knowledge/facts.js`, then check the repo before you redeploy:
+
+```bash
+node scripts/check-banned-claims.js
+```
+
+The script searches every file except the limits file for the claims the assistant
+must not make, and it checks that the system prompt still states those limits. Fix
+whatever it prints, then redeploy (drag the folder to the same site again, or push
+to GitHub if the site is connected).
+
+If a detail is not on the live Guest Guide or The Local Source, leave it out. The
+assistant is told to say it is not sure and to point the guest to the Guide or to
+the booking contact.
 
 ## Cost
 
